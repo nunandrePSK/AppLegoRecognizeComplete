@@ -127,7 +127,7 @@ object ClaudeDiagnosis {
         return json.decodeFromString<Diagnosis>(text.substring(start, end + 1))
     }
 
-    private fun inventoryText(set: LegoSet): String = buildString {
+    fun inventoryText(set: LegoSet): String = buildString {
         appendLine("Inventário do set ${set.setNum} (${set.name}), do Rebrickable.")
         appendLine("Formato: key | número da peça | nome | cor | quantidade no set")
         set.parts.forEach {
@@ -154,6 +154,22 @@ object ClaudeDiagnosis {
                       "colorName": "...", "quantity": 1, "step": "26", "page": 15,
                       "where": "onde encaixa, em português", "confidence": "alta|baixa"}],
          "uncertain": ["..."]}
+    """.trimIndent()
+
+    /** Prompt for the Claude app (chat): same task, answer as a readable list. */
+    fun chatPrompt(set: LegoSet, note: String) = """
+        Anexei o manual de montagem (PDF) do set LEGO ${set.setNum} (${set.name}) e fotos de um modelo
+        desse set montado só em parte. O manual pode trazer vários modelos (sets 3-em-1): primeiro
+        descobre qual dos modelos é o das fotos.
+        ${if (note.isNotBlank()) "Nota: $note" else ""}
+
+        Compara as fotos com os passos do manual, de todos os lados que se veem. Diz até que passo
+        está montado e que peças faltam para o acabar, incluindo encaixes vazios em passos já feitos.
+        Para cada peça: quantidade, nome, cor, número da peça, passo e página, e onde encaixa.
+        Separa o que é certo do que não dá para confirmar (peças escondidas ou lados sem foto).
+        Responde em português de Portugal, em lista curta.
+
+        ${inventoryText(set)}
     """.trimIndent()
 
     private const val SYSTEM_PROMPT =

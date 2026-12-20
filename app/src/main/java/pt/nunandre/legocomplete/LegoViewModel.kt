@@ -82,7 +82,7 @@ class LegoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---- photo diagnosis ----
 
-    private fun manualFile(set: LegoSet) = File(app.filesDir, "manuals/${set.setNum}.pdf")
+    fun manualFile(set: LegoSet) = File(app.filesDir, "manuals/${set.setNum}.pdf")
     fun photoFile(set: LegoSet, slot: Int) =
         File(app.filesDir, "photos/${set.setNum}_$slot.jpg").also { it.parentFile?.mkdirs() }
 

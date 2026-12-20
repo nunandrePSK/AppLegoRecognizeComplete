@@ -159,15 +159,26 @@ fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
 
             item {
                 val ready = hasManual && photoCount >= 1 && vm.apiKey.isNotBlank() && state != DiagnoseState.Running
-                Button(onClick = { vm.runDiagnosis(set, note) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ver o que falta")
+                val canShare = hasManual && photoCount >= 1
+                Button(
+                    onClick = {
+                        val photos = PhotoSlots.indices.filter { vm.hasPhoto(set, it) }.map { vm.photoFile(set, it) }
+                        ShareToClaude.share(context, vm.manualFile(set), photos, ClaudeDiagnosis.chatPrompt(set, note))
+                    },
+                    enabled = canShare,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Perguntar ao Claude (app)")
                 }
-                if (vm.apiKey.isBlank()) {
-                    Text(
-                        "Falta a chave da API: põe-na nas definições (ecrã inicial).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                Text(
+                    "Abre a app do Claude com o manual, as fotos e o pedido. Só tens de enviar.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (vm.apiKey.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { vm.runDiagnosis(set, note) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ver o que falta aqui (chave da API)")
+                    }
                 }
             }
 
