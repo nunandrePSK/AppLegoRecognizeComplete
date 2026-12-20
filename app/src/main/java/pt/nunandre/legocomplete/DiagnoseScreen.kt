@@ -1,0 +1,284 @@
+package pt.nunandre.legocomplete
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
+    val context = LocalContext.current
+    var note by rememberSaveable { mutableStateOf("") }
+    var pendingSlot by remember { mutableIntStateOf(-1) }
+
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok && pendingSlot >= 0) vm.photoTaken(pendingSlot)
+        pendingSlot = -1
+    }
+    val pickManual = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) vm.importManual(set, uri)
+    }
+
+    fun shoot(slot: Int) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", vm.photoFile(set, slot))
+        pendingSlot = slot
+        takePhoto.launch(uri)
+    }
+
+    @Suppress("UNUSED_VARIABLE") val manualTick = vm.manualVersion
+    val hasManual = vm.hasManual(set)
+    val photoCount = PhotoSlots.indices.count { vm.photoVersions[it] >= 0 && vm.hasPhoto(set, it) }
+    val state = vm.diagnoseState
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text("O que falta?")
+                        Text("#${set.shortNum} · ${set.name}", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { vm.close() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { vm.clearPhotos(set) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Apagar fotos")
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(padding).fillMaxSize(),
+        ) {
+            item {
+                Text("1. Manual", fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (hasManual) "Manual guardado ✓" else "Escolhe o PDF do manual (lego.com)",
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(onClick = { pickManual.launch(arrayOf("application/pdf")) }) {
+                        Text(if (hasManual) "Trocar" else "Escolher")
+                    }
+                }
+                if (set.instructionsUrl != null) {
+                    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                    Text(
+                        "Abrir página dos manuais na LEGO",
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.clickable { uriHandler.openUri(set.instructionsUrl) },
+                    )
+                }
+            }
+
+            item {
+                Text("2. Fotos do modelo (3 ou 4 lados)", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PhotoSlots.forEachIndexed { i, label ->
+                        PhotoSlot(
+                            label = label,
+                            file = vm.photoFile(set, i),
+                            present = vm.hasPhoto(set, i),
+                            version = vm.photoVersions[i],
+                            modifier = Modifier.weight(1f),
+                        ) { shoot(i) }
+                    }
+                }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Nota (opcional), ex.: é o jipe") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item {
+                val ready = hasManual && photoCount >= 1 && vm.apiKey.isNotBlank() && state != DiagnoseState.Running
+                Button(onClick = { vm.runDiagnosis(set, note) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ver o que falta")
+                }
+                if (vm.apiKey.isBlank()) {
+                    Text(
+                        "Falta a chave da API: põe-na nas definições (ecrã inicial).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
+            when (state) {
+                DiagnoseState.Idle -> Unit
+                DiagnoseState.Running -> item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("A comparar com o manual… pode levar um ou dois minutos.")
+                    }
+                }
+                is DiagnoseState.Failed -> item {
+                    Text("Não deu: ${state.message}", color = MaterialTheme.colorScheme.error)
+                }
+                is DiagnoseState.Done -> {
+                    val r = state.result
+                    item {
+                        Text(r.model.ifBlank { "Resultado" }, style = MaterialTheme.typography.titleMedium)
+                        if (r.stepReached.isNotBlank()) Text("Montado até ao passo ${r.stepReached}")
+                        if (r.summary.isNotBlank()) Text(r.summary, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Faltam ${r.missing.sumOf { it.quantity }} peças. Toca numa quando a encontrares.",
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    itemsIndexed(r.missing) { i, m ->
+                        MissingRow(
+                            missing = m,
+                            part = vm.partFor(set, m),
+                            picked = vm.picked[i] == true,
+                        ) { vm.picked[i] = vm.picked[i] != true }
+                    }
+                    if (r.uncertain.isNotEmpty()) {
+                        item {
+                            Text("Não deu para confirmar:", fontWeight = FontWeight.Bold)
+                            r.uncertain.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoSlot(
+    label: String,
+    file: java.io.File,
+    present: Boolean,
+    version: Int,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.75f)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick),
+        ) {
+            if (present) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context).data(file).memoryCacheKey("${file.path}#$version")
+                        .diskCacheKey("${file.path}#$version").build(),
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(Icons.Filled.AddAPhoto, contentDescription = "Tirar foto: $label")
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2)
+    }
+}
+
+@Composable
+private fun MissingRow(missing: MissingPart, part: SetPart?, picked: Boolean, onClick: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (picked) Color(0xFFE6F4EA) else MaterialTheme.colorScheme.surfaceVariant
+        ),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(10.dp).alpha(if (picked) 0.6f else 1f)) {
+            AsyncImage(
+                model = part?.imageUrl,
+                contentDescription = missing.name,
+                modifier = Modifier.size(64.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${missing.quantity}× ${missing.name.ifBlank { part?.name ?: missing.partNum }}", fontWeight = FontWeight.Bold)
+                Text("${missing.colorName.ifBlank { part?.colorName ?: "" }} · ${missing.partNum}", style = MaterialTheme.typography.bodySmall)
+                val stepInfo = listOfNotNull(
+                    missing.step?.let { "passo $it" },
+                    missing.page?.let { "pág. $it" },
+                ).joinToString(", ")
+                if (stepInfo.isNotBlank() || missing.where.isNotBlank()) {
+                    Text(listOf(stepInfo, missing.where).filter { it.isNotBlank() }.joinToString(": "), style = MaterialTheme.typography.bodySmall)
+                }
+                if (missing.confidence.equals("baixa", true)) {
+                    Text("(não é certo)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            if (picked) Icon(Icons.Filled.CheckCircle, contentDescription = "Encontrada", tint = Color(0xFF1E8E3E))
+        }
+    }
+}

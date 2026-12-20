@@ -32,6 +32,19 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/DEPENDENCIES",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+                "/META-INF/INDEX.LIST",
+                "/META-INF/*.kotlin_module",
+                "/META-INF/versions/9/previous-compilation-data.bin",
+            )
+        }
+    }
 }
 
 dependencies {
@@ -50,4 +63,8 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    // Claude API (photo diagnosis)
+    implementation("com.anthropic:anthropic-java:3.24.0")
 }

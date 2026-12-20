@@ -35,7 +35,10 @@ fun LegoApp(vm: LegoViewModel = viewModel()) {
             SetListScreen(vm)
         } else {
             BackHandler { vm.close() }
-            SetDetailScreen(vm, set)
+            when (vm.screen) {
+                Screen.Checklist -> SetDetailScreen(vm, set)
+                Screen.Diagnose -> DiagnoseScreen(vm, set)
+            }
         }
     }
 }

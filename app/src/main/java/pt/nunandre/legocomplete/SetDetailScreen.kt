@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
@@ -89,6 +90,9 @@ fun SetDetailScreen(vm: LegoViewModel, set: LegoSet) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { vm.openDiagnose() }) {
+                        Icon(Icons.Filled.CameraAlt, contentDescription = "O que falta? (fotos)")
+                    }
                     set.instructionsUrl?.let { url ->
                         IconButton(onClick = { uriHandler.openUri(url) }) {
                             Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Manual")
