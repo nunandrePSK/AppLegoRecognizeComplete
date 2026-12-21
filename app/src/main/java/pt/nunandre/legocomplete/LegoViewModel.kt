@@ -108,6 +108,23 @@ class LegoViewModel(private val app: Application) : AndroidViewModel(app) {
     fun photoTaken(slot: Int) { photoVersions[slot] = photoVersions[slot] + 1 }
     fun hasPhoto(set: LegoSet, slot: Int) = photoFile(set, slot).let { it.exists() && it.length() > 0 }
 
+    /** Copies photos picked from the gallery into the empty slots (then over the oldest ones). */
+    fun importPhotos(set: LegoSet, uris: List<Uri>) {
+        viewModelScope.launch {
+            val free = PhotoSlots.indices.filter { !hasPhoto(set, it) } +
+                PhotoSlots.indices.filter { hasPhoto(set, it) }
+            val done = withContext(Dispatchers.IO) {
+                uris.zip(free).map { (uri, slot) ->
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        photoFile(set, slot).outputStream().use { input.copyTo(it) }
+                    }
+                    slot
+                }
+            }
+            done.forEach { photoTaken(it) }
+        }
+    }
+
     fun clearPhotos(set: LegoSet) {
         PhotoSlots.indices.forEach { photoFile(set, it).delete(); photoTaken(it) }
         resetDiagnosis()

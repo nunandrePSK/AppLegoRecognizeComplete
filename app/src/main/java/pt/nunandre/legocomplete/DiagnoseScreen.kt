@@ -2,6 +2,7 @@ package pt.nunandre.legocomplete
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,6 +74,12 @@ fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
         if (uri != null) vm.importManual(set, uri)
     }
 
+    val pickPhotos = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(maxItems = PhotoSlots.size)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) vm.importPhotos(set, uris)
+    }
+
     fun shoot(slot: Int) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", vm.photoFile(set, slot))
         pendingSlot = slot
@@ -133,7 +140,18 @@ fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
             }
 
             item {
-                Text("2. Fotos do modelo (3 ou 4 lados)", fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("2. Fotos do modelo (3 ou 4 lados)", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = {
+                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) {
+                        Text("Da galeria")
+                    }
+                }
+                Text(
+                    "Toca num quadrado para tirar a foto, ou escolhe fotos já tiradas.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PhotoSlots.forEachIndexed { i, label ->
