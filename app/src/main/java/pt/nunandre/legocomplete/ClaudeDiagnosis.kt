@@ -39,8 +39,22 @@ data class MissingPart(
 )
 
 @Serializable
+data class SwappedPart(
+    val key: String? = null,
+    val partNum: String = "",
+    val name: String = "",
+    val quantity: Int = 1,
+    val usedInstead: String = "",
+)
+
+@Serializable
 data class Diagnosis(
+    val setNum: String = "",
     val model: String = "",
+    /** Every inventory line the model uses: key -> quantity the model needs. */
+    val needed: Map<String, Int> = emptyMap(),
+    /** Parts on the model that differ from the manual on purpose (e.g. other wheels). */
+    val swapped: List<SwappedPart> = emptyList(),
     val stepReached: String = "",
     val summary: String = "",
     val missing: List<MissingPart> = emptyList(),
@@ -120,12 +134,34 @@ object ClaudeDiagnosis {
         parse(text)
     }
 
-    private fun parse(text: String): Diagnosis {
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        require(start >= 0 && end > start) { "A resposta não trouxe a lista. Tenta outra vez." }
-        return json.decodeFromString<Diagnosis>(text.substring(start, end + 1))
+    /** Reads the result JSON from a reply: a ```json block if there is one, else the outermost braces. */
+    fun parse(text: String): Diagnosis {
+        val fenced = Regex("```(?:json)?\\s*(\\{[\\s\\S]*?\\})\\s*```").findAll(text).lastOrNull()
+        val body = fenced?.groupValues?.get(1) ?: run {
+            val start = text.indexOf('{')
+            val end = text.lastIndexOf('}')
+            require(start >= 0 && end > start) { "Não encontrei o resultado na resposta. Copiaste-a toda?" }
+            text.substring(start, end + 1)
+        }
+        return json.decodeFromString<Diagnosis>(body)
     }
+
+    /** The JSON the app reads back, same for the API and for the Claude app. */
+    private fun resultSpec(set: LegoSet) = """
+        {"setNum": "${set.setNum}", "model": "nome do modelo", "stepReached": "último passo completo",
+         "summary": "uma ou duas frases",
+         "needed": {"<key>": <quantidade que o modelo usa>, ...},
+         "missing": [{"key": "...", "partNum": "...", "name": "nome curto em português",
+                      "colorName": "...", "quantity": 1, "step": "26", "page": 15,
+                      "where": "onde encaixa, em português", "confidence": "alta|baixa"}],
+         "swapped": [{"key": "...", "partNum": "...", "name": "...", "quantity": 4,
+                      "usedInstead": "a peça que está montada no lugar dela"}],
+         "uncertain": ["..."]}
+        Regras: "needed" lista TODAS as linhas do inventário que o modelo das fotos usa segundo o manual
+        (em sets 3-em-1, só as desse modelo), com a quantidade que o manual pede. Usa só keys do inventário.
+        Uma peça trocada de propósito (montada outra no lugar, ex. rodas diferentes) vai para "swapped",
+        não para "missing".
+    """.trimIndent()
 
     fun inventoryText(set: LegoSet): String = buildString {
         appendLine("Inventário do set ${set.setNum} (${set.name}), do Rebrickable.")
@@ -148,12 +184,7 @@ object ClaudeDiagnosis {
         ou descreve a dúvida em "uncertain".
 
         Responde só com JSON, sem mais texto, neste formato:
-        {"model": "nome do modelo", "stepReached": "último passo completo",
-         "summary": "uma ou duas frases",
-         "missing": [{"key": "...", "partNum": "...", "name": "nome curto em português",
-                      "colorName": "...", "quantity": 1, "step": "26", "page": 15,
-                      "where": "onde encaixa, em português", "confidence": "alta|baixa"}],
-         "uncertain": ["..."]}
+        ${resultSpec(set)}
     """.trimIndent()
 
     /** Prompt for the Claude app (chat): same task, answer as a readable list. */
@@ -165,9 +196,13 @@ object ClaudeDiagnosis {
 
         Compara as fotos com os passos do manual, de todos os lados que se veem. Diz até que passo
         está montado e que peças faltam para o acabar, incluindo encaixes vazios em passos já feitos.
-        Para cada peça: quantidade, nome, cor, número da peça, passo e página, e onde encaixa.
         Separa o que é certo do que não dá para confirmar (peças escondidas ou lados sem foto).
-        Responde em português de Portugal, em lista curta.
+
+        Responde em português de Portugal, em duas partes:
+        1. Uma folha curta com as peças em falta: para cada uma, quantidade, nome, cor, número da peça,
+           passo e página. Depois as peças trocadas e as dúvidas.
+        2. No fim, um bloco ```json para a app ler, neste formato:
+        ${resultSpec(set)}
 
         ${inventoryText(set)}
     """.trimIndent()

@@ -67,10 +67,13 @@ fun SetDetailScreen(vm: LegoViewModel, set: LegoSet) {
     var confirmReset by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
 
-    val total = set.requiredCount
-    val found = vm.foundTotal(set)
+    val model = vm.modelOf(set)
+    var onlyModel by rememberSaveable(set.setNum) { mutableStateOf(true) }
+    val parts = vm.partsFor(set, onlyModel)
+    val total = parts.filter { !it.isSpare }.sumOf { it.quantity }
+    val found = vm.foundTotal(set, parts)
 
-    val visible = set.parts
+    val visible = parts
         .filter { showSpares || !it.isSpare }
         .filter { !onlyMissing || vm.missing(set, it) > 0 }
     val byColor = visible.groupBy { it.colorName }.toSortedMap()
@@ -117,6 +120,20 @@ fun SetDetailScreen(vm: LegoViewModel, set: LegoSet) {
                 FilterChip(selected = onlyMissing, onClick = { onlyMissing = true }, label = { Text("Em falta") })
                 FilterChip(selected = !onlyMissing, onClick = { onlyMissing = false }, label = { Text("Todas") })
                 FilterChip(selected = showSpares, onClick = { showSpares = !showSpares }, label = { Text("Extras") })
+            }
+            if (model != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    FilterChip(
+                        selected = onlyModel,
+                        onClick = { onlyModel = !onlyModel },
+                        label = { Text("Só: ${model.name}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    TextButton(onClick = { vm.clearModel(set) }) { Text("Esquecer modelo") }
+                }
             }
             Text(
                 "Toca numa peça quando a encontrares. Toque longo para desfazer.",

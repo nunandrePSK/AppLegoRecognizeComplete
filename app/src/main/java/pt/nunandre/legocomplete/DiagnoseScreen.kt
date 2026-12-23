@@ -55,6 +55,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -192,6 +194,22 @@ fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
                     "Abre a app do Claude com o manual, as fotos e o pedido. Só tens de enviar.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+                        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                        val error = if (text.isNullOrBlank()) "Copia primeiro a resposta do Claude." else vm.importResult(text, set)
+                        Toast.makeText(context, error ?: "Peças marcadas!", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Colar a resposta do Claude")
+                }
+                Text(
+                    "Na app do Claude, copia a resposta toda (ou partilha-a com esta app). As peças montadas ficam marcadas e só ficam as que faltam.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 if (vm.apiKey.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(onClick = { vm.runDiagnosis(set, note) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
@@ -230,6 +248,33 @@ fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
                             part = vm.partFor(set, m),
                             picked = vm.picked[i] == true,
                         ) { vm.picked[i] = vm.picked[i] != true }
+                    }
+                    if (r.swapped.isNotEmpty()) {
+                        item { Text("Trocadas (montou outra peça no lugar):", fontWeight = FontWeight.Bold) }
+                        itemsIndexed(r.swapped) { _, sw ->
+                            val accepted = sw.key != null && vm.modelOf(set)?.acceptedSwaps?.contains(sw.key) == true
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(
+                                    model = set.parts.firstOrNull { it.key == sw.key }?.imageUrl,
+                                    contentDescription = sw.name,
+                                    modifier = Modifier.size(48.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("${sw.quantity}× ${sw.name.ifBlank { sw.partNum }}")
+                                    if (sw.usedInstead.isNotBlank()) {
+                                        Text("No lugar: ${sw.usedInstead}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if (accepted) Text("aceite ✓")
+                                else OutlinedButton(onClick = { vm.acceptSwap(set, sw) }) { Text("Aceitar") }
+                            }
+                        }
+                    }
+                    item {
+                        Button(onClick = { vm.close() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Ver a lista do modelo")
+                        }
                     }
                     if (r.uncertain.isNotEmpty()) {
                         item {
