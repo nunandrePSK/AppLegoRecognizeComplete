@@ -272,7 +272,10 @@ fun DiagnoseScreen(vm: LegoViewModel, set: LegoSet) {
                         }
                     }
                     item {
-                        Button(onClick = { vm.close() }, modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { vm.openFind() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Procurar estas peças no monte")
+                        }
+                        OutlinedButton(onClick = { vm.close() }, modifier = Modifier.fillMaxWidth()) {
                             Text("Ver a lista do modelo")
                         }
                     }

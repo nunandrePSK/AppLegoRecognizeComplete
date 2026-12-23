@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
@@ -93,6 +94,9 @@ fun SetDetailScreen(vm: LegoViewModel, set: LegoSet) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { vm.openFind() }) {
+                        Icon(Icons.Filled.Search, contentDescription = "Procurar no monte")
+                    }
                     IconButton(onClick = { vm.openDiagnose() }) {
                         Icon(Icons.Filled.CameraAlt, contentDescription = "O que falta? (fotos)")
                     }

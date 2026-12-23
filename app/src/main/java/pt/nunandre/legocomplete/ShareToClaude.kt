@@ -18,11 +18,13 @@ object ShareToClaude {
 
     private const val CLAUDE_PACKAGE = "com.anthropic.claude"
 
-    fun share(context: Context, manual: File, photos: List<File>, prompt: String) {
+    fun share(context: Context, manual: File, photos: List<File>, prompt: String) =
+        share(context, listOf(manual) + photos, prompt)
+
+    fun share(context: Context, files: List<File>, prompt: String) {
         val authority = "${context.packageName}.files"
         val uris = ArrayList<Uri>().apply {
-            add(FileProvider.getUriForFile(context, authority, manual))
-            photos.forEach { add(FileProvider.getUriForFile(context, authority, it)) }
+            files.forEach { add(FileProvider.getUriForFile(context, authority, it)) }
         }
 
         // Some apps ignore EXTRA_TEXT when there are attachments: keep the prompt on the clipboard too.

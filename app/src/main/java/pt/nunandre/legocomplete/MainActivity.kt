@@ -57,6 +57,7 @@ fun LegoApp(vm: LegoViewModel = viewModel()) {
             when (vm.screen) {
                 Screen.Checklist -> SetDetailScreen(vm, set)
                 Screen.Diagnose -> DiagnoseScreen(vm, set)
+                Screen.Find -> FindScreen(vm, set)
             }
         }
     }

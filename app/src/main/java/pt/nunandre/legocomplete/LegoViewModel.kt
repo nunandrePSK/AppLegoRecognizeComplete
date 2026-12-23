@@ -25,7 +25,7 @@ data class ModelProgress(
     val acceptedSwaps: Set<String> = emptySet(),
 )
 
-enum class Screen { Checklist, Diagnose }
+enum class Screen { Checklist, Diagnose, Find }
 
 sealed interface DiagnoseState {
     data object Idle : DiagnoseState
@@ -85,9 +85,10 @@ class LegoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun open(set: LegoSet) { selectedSetNum = set.setNum; screen = Screen.Checklist; resetDiagnosis() }
     fun close() {
-        if (screen == Screen.Diagnose) screen = Screen.Checklist else selectedSetNum = null
+        if (screen != Screen.Checklist) screen = Screen.Checklist else selectedSetNum = null
     }
     fun openDiagnose() { screen = Screen.Diagnose }
+    fun openFind() { screen = Screen.Find }
 
     // ---- checklist ----
 
@@ -204,6 +205,7 @@ class LegoViewModel(private val app: Application) : AndroidViewModel(app) {
      * Returns an error message, or null when it worked.
      */
     fun importResult(text: String, fallbackSet: LegoSet? = selectedSet): String? {
+        if (PileSearch.looksLikePile(text)) return importPile(text, fallbackSet)
         val result = runCatching { ClaudeDiagnosis.parse(text) }.getOrElse { return it.message ?: "Resposta inválida" }
         val set = sets.firstOrNull { it.setNum == result.setNum || it.shortNum == result.setNum }
             ?: fallbackSet ?: return "Não sei de que set é este resultado."
@@ -243,6 +245,57 @@ class LegoViewModel(private val app: Application) : AndroidViewModel(app) {
         found[set.setNum] = updated
         repo.saveFound(set.setNum, updated)
         saveModel(set.setNum, m.copy(acceptedSwaps = m.acceptedSwaps + key))
+    }
+
+    // ---- find in the pile ----
+
+    fun pileFile(set: LegoSet) = File(app.filesDir, "photos/${set.setNum}_pile.jpg").also { it.parentFile?.mkdirs() }
+    fun pileSendFile(set: LegoSet) = File(app.filesDir, "photos/${set.setNum}_pile_send.jpg")
+    var pileVersion by mutableStateOf(0)
+        private set
+    var pileResult by mutableStateOf<PileResult?>(null)
+        private set
+
+    fun hasPile(set: LegoSet) = pileFile(set).let { it.exists() && it.length() > 0 }
+
+    fun pileTaken(set: LegoSet) {
+        pileResult = null
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { PileSearch.prepare(pileFile(set), pileSendFile(set)) }
+            pileVersion++
+        }
+    }
+
+    fun importPilePhoto(set: LegoSet, uri: Uri) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    pileFile(set).outputStream().use { input.copyTo(it) }
+                }
+            }
+            pileTaken(set)
+        }
+    }
+
+    /** Missing parts to look for: the model's if there is one, otherwise the whole set's. */
+    fun partsToFind(set: LegoSet): List<SetPart> =
+        partsFor(set, onlyModel = true).filter { !it.isSpare && missing(set, it) > 0 }
+
+    fun pilePrompt(set: LegoSet): String {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(pileSendFile(set).path, bounds)
+        return PileSearch.prompt(set, partsToFind(set), { missing(set, it) }, bounds.outWidth, bounds.outHeight)
+    }
+
+    private fun importPile(text: String, fallbackSet: LegoSet?): String? {
+        val result = runCatching { PileSearch.parse(text) }.getOrElse { return it.message ?: "Resposta inválida" }
+        val set = sets.firstOrNull { it.setNum == result.setNum || it.shortNum == result.setNum }
+            ?: fallbackSet ?: return "Não sei de que set é este resultado."
+        if (!hasPile(set)) return "Não tenho a foto das peças deste set."
+        selectedSetNum = set.setNum
+        screen = Screen.Find
+        pileResult = result
+        return null
     }
 
     fun partFor(set: LegoSet, m: MissingPart): SetPart? =
